@@ -21,6 +21,7 @@ label{display:inline-flex;gap:5px;align-items:center}
 @media(max-width:600px){main,nav{padding:10px 12px}button,select{min-height:44px}.face{padding:16px;font-size:1.05rem}input[type=text],input:not([type]){max-width:100%}input[type=checkbox]{width:20px;height:20px}}
 .katex-display{overflow-x:auto;overflow-y:hidden}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chips button{display:flex;flex-direction:column;align-items:flex-start;text-align:left}.chips small{color:inherit;opacity:.8}progress{width:100%;max-width:320px;height:10px;accent-color:var(--acc)}h3.ch{margin:18px 0 6px}
+.chapter{border-top:2px solid var(--ink);padding:10px 0}.head{display:block;width:100%;text-align:left}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.cols button{padding:6px;text-align:left;overflow-wrap:anywhere;font-size:.9rem}.head progress,.cols progress{display:block;max-width:100%;width:100%}button.p progress{accent-color:var(--on)}
 </style></head><body><nav id="nav"></nav><main id="m"></main>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
@@ -75,12 +76,12 @@ function home(){ses=null;const M=states(),now=Date.now();timing();
 const list=subjects().map(sub=>{const cs=S.cards.filter(c=>c.subject==sub),end=examTime(sub),days=Math.ceil((end-now)/DAY);
 let info='Set the exam date to see predictions.';
 if(end>now){const pred=cs.reduce((a,c)=>a+Ret(M[c.id],end),0)/cs.length,left=cs.reduce((a,c)=>a+workLeft(c,M,end),0);info=`${days} days left. Predicted on exam day without more review: ${Math.round(pred*100)}%. Estimated study left: ${(left/60).toFixed(1)} h, about ${Math.ceil(left/days)} min a day.`}
-return el('div',{className:'box'},el('h3',{},btn(sub,()=>openSubject(sub))),el('div',{textContent:`Progress: ${progress(cs,M)}%`}),bar(progress(cs,M)),row(TYPES.map(t=>btn(`${PLURAL[t]}: ${cs.filter(c=>c.type==t).length}`,()=>openSubject(sub,{type:t})))),el('div',{textContent:`${cs.length} cards: ${cs.filter(c=>isNew(c,M)).length} new, ${cs.filter(c=>isHard(c,M)).length} hard, ${cs.filter(c=>isFaded(c,M)).length} faded`}),p(info),row(btn('Open',()=>openSubject(sub),'p'),'Exam date',input('date',S.exams[sub]||'',v=>{S.exams[sub]=v;save();home()})))});
+return el('div',{className:'box'},el('h3',{},btn(sub,()=>openSubject(sub))),el('div',{textContent:`Progress: ${progress(cs,M)}%`}),bar(progress(cs,M)),el('div',{textContent:TYPES.map(t=>`${PLURAL[t]}: ${cs.filter(c=>c.type==t).length}`).join(', ')}),el('div',{textContent:`${cs.length} cards: ${cs.filter(c=>isNew(c,M)).length} new, ${cs.filter(c=>isHard(c,M)).length} hard, ${cs.filter(c=>isFaded(c,M)).length} faded`}),p(info),row(btn('Open',()=>openSubject(sub),'p'),'Exam date',input('date',S.exams[sub]||'',v=>{S.exams[sub]=v;save();home()})))});
 show(h('Your subjects'),!canSave&&p('This browser is blocking storage. Progress will be lost unless you download a backup.'),
 S.cards.length&&now-S.backup>7*DAY&&p('No backup in the last 7 days. Download one under Import / export.'),
 S.cards.length?[p('Click the subject you are learning today.'),list]:[p('No cards yet. Import a file, add a card, or try a few samples.'),row(btn('Load sample cards',()=>{S.cards=parse(SAMPLE);save();home()},'p'),btn('Add card',()=>edit()))]);view='home'}
 
-function openSubject(x,f){sub=x;query='';flt={ch:null,type:null,state:null,...f};browse()}
+function openSubject(x,f){sub=x;query='';flt={ch:null,type:null,...f};browse()}
 function startSetup(){F.sub=sub;setup(S.cards.some(c=>c.subject==sub&&!states()[c.id])?'new':'review')}
 const hardTag=(c,M)=>isHard(c,M)&&el('span',{className:'red',textContent:'hard'});
 function pool(M){return S.cards.filter(c=>c.subject==F.sub&&!F.off.includes(c.subject+'|'+c.chapter)&&F.types.includes(c.type)&&c.importance>=F.imp&&(!F.past||c.exams)&&(!F.hard||isHard(c,M))&&(!F.faded||isFaded(c,M)))}
@@ -179,26 +180,25 @@ h('Backup'),row(btn('Download backup',()=>{S.backup=Date.now();save();download(`
 p(S.backup?`Last backup downloaded: ${nice(S.backup)}`:'No backup downloaded yet.'),
 row('Restore:',restore),ask)}
 
-let sub='',query='',flt={ch:null,type:null,state:null};
+let sub='',query='',flt={ch:null,type:null};
 function browse(){ses=null;const M=states();if(!subjects().includes(sub))return home();
-const all=ordered(sub),chs=chaptersOf(sub);if(flt.ch!=null&&!chs.includes(flt.ch))flt.ch=null;
-const STATE={new:c=>isNew(c,M),hard:c=>isHard(c,M),faded:c=>isFaded(c,M)};
-const match=c=>(flt.ch==null||c.chapter==flt.ch)&&(!flt.type||c.type==flt.type)&&(!flt.state||STATE[flt.state](c))&&(c.front+c.back).toLowerCase().includes(query.toLowerCase());
-const pick=(k,v)=>{flt[k]=flt[k]===v?null:v;browse()};
-const chip=(label,cs,k,v,withProgress=true)=>el('button',{className:flt[k]===v?'p':'',onclick:()=>pick(k,v)},el('span',{textContent:`${label}: ${cs.length}`}),withProgress&&el('small',{textContent:`progress ${progress(cs,M)}%`}));
-const list=el('div'),draw=()=>{const vis=all.filter(match);
-const move=(c,d)=>{const same=vis.filter(x=>x.chapter==c.chapter),o=same[same.indexOf(c)+d];if(!o)return;const i=S.cards.indexOf(c),j=S.cards.indexOf(o);[S.cards[i],S.cards[j]]=[o,c];save();browse()};
+const all=ordered(sub),chs=chaptersOf(sub),list=el('div');
+const open=(ch,type)=>{flt=flt.ch===ch&&flt.type===type?{ch:null,type:null}:{ch,type};browse()};
+const move=(c,d,vis)=>{const o=vis[vis.indexOf(c)+d];if(!o)return;const i=S.cards.indexOf(c),j=S.cards.indexOf(o);[S.cards[i],S.cards[j]]=[o,c];save();browse()};
 const moveChapter=(ch,d)=>{const order=chaptersOf(sub),i=order.indexOf(ch);if(!order[i+d])return;[order[i],order[i+d]]=[order[i+d],order[i]];const next=order.flatMap(n=>S.cards.filter(c=>c.subject==sub&&c.chapter==n));let k=0;S.cards=S.cards.map(c=>c.subject==sub?next[k++]:c);save();browse()};
-const card=c=>el('div',{className:'box'+(isFaded(c,M)?' faded':'')},el('div',{textContent:c.front}),row(el('span',{className:'mut',textContent:`${c.type}, ${isNew(c,M)?'new':Math.round(Ret(M[c.id],Date.now())*100)+'%'}${isFaded(c,M)?', faded':''}`}),hardTag(c,M),btn('Edit',()=>edit(c)),btn(c.mark?'Unmark hard':'Mark hard',()=>{c.mark=!c.mark;save();browse()}),btn('Up',()=>move(c,-1)),btn('Down',()=>move(c,1)),confirmBtn('Delete',()=>{S.cards=S.cards.filter(x=>x!=c);save();browse()})));
-list.replaceChildren(...chs.filter(ch=>vis.some(c=>c.chapter==ch)).flatMap(ch=>[el('h3',{className:'ch'},btn(ch,()=>pick('ch',ch))),row(btn('Move chapter up',()=>moveChapter(ch,-1)),btn('Move chapter down',()=>moveChapter(ch,1))),...vis.filter(c=>c.chapter==ch).map(card)]));
-if(!vis.length)list.replaceChildren(p('No cards match.'));
+const card=(c,vis)=>el('div',{className:'box'+(isFaded(c,M)?' faded':'')},el('div',{textContent:c.front}),row(el('span',{className:'mut',textContent:`${c.type}, ${isNew(c,M)?'new':Math.round(Ret(M[c.id],Date.now())*100)+'%'}${isFaded(c,M)?', faded':''}`}),hardTag(c,M),btn('Edit',()=>edit(c)),btn(c.mark?'Unmark hard':'Mark hard',()=>{c.mark=!c.mark;save();browse()}),btn('Up',()=>move(c,-1,vis)),btn('Down',()=>move(c,1,vis)),confirmBtn('Delete',()=>{S.cards=S.cards.filter(x=>x!=c);save();browse()})));
+const tile=(cls,label,cs,on)=>el('button',{className:cls,onclick:on},el('span',{textContent:label}),bar(progress(cs,M)),el('small',{textContent:`${progress(cs,M)}%`}));
+const draw=()=>{const q=query.toLowerCase();
+list.replaceChildren(...chs.map(ch=>{const cs=all.filter(c=>c.chapter==ch),here=flt.ch===ch;
+const vis=q?cs.filter(c=>(c.front+c.back).toLowerCase().includes(q)):here?cs.filter(c=>!flt.type||c.type==flt.type):[];
+if(q&&!vis.length)return '';
+return el('div',{className:'chapter'},tile('head'+(here&&!flt.type?' p':''),`${ch}: ${cs.length} cards`,cs,()=>open(ch,null)),
+el('div',{className:'cols'},TYPES.map(t=>{const x=cs.filter(c=>c.type==t);return tile(here&&flt.type==t?'p':'',`${PLURAL[t]}: ${x.length}`,x,()=>open(ch,t))})),
+(here||q)&&row(btn('Move chapter up',()=>moveChapter(ch,-1)),btn('Move chapter down',()=>moveChapter(ch,1))),
+vis.map(c=>card(c,vis)),here&&!q&&!vis.length&&p('No cards of this type.'))}));
 renderMathInElement(list,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})};
 const search=el('input',{placeholder:'Search',value:query});search.oninput=()=>{query=search.value;draw()};
-show(h(sub),el('div',{textContent:`Progress: ${progress(all,M)}%`}),bar(progress(all,M)),row(btn('Start session',startSetup,'p'),btn('Add card',()=>edit())),
-el('div',{className:'chips'},TYPES.map(t=>chip(PLURAL[t],all.filter(c=>c.type==t),'type',t))),
-el('div',{className:'chips'},chs.map(ch=>chip(ch,all.filter(c=>c.chapter==ch),'ch',ch))),
-el('div',{className:'chips'},[['new','New'],['hard','Hard'],['faded','Faded']].map(([k,t])=>chip(t,all.filter(STATE[k]),'state',k,false))),
-row(search,(flt.ch!=null||flt.type||flt.state)&&btn('Show all cards',()=>{flt={ch:null,type:null,state:null};browse()})),list,
+show(h(sub),el('div',{textContent:`Progress: ${progress(all,M)}%`}),bar(progress(all,M)),row(btn('Start session',startSetup,'p'),btn('Add card',()=>edit())),row(search),list,
 el('div',{className:'box'},row('Deck name',input('text',sub,v=>{v=v.trim();if(!v||subjects().includes(v))return browse();S.cards.forEach(c=>{if(c.subject==sub)c.subject=v});S.exams[v]=S.exams[sub]||'';sub=v;save();browse()}),confirmBtn('Delete deck',()=>{S.cards=S.cards.filter(c=>c.subject!=sub);save();browse()}))));draw();view='browse'}
 function confirmBtn(t,f){const b=btn(t,()=>{if(b.textContent==t)b.textContent='Click again to delete';else f()});return b}
 function edit(card,draft){const d=draft||(card?{...card}:{id:'c'+Date.now(),subject:sub||'General',chapter:flt.ch||chaptersOf(sub)[0]||'General',type:flt.type||'definition',importance:2,exams:'',front:'',back:''});
@@ -209,7 +209,7 @@ const pickCh=select([...chs,NEW],custom?NEW:d.chapter,v=>{d.custom=v==NEW;name.h
 const subject=input('text',d.subject,v=>{d.subject=v.trim()||d.subject;delete d.custom;if(!chaptersOf(d.subject).includes(d.chapter))d.chapter=chaptersOf(d.subject)[0]||'General';edit(card,d)});
 const area=k=>{const a=el('textarea',{value:d[k]});a.oninput=()=>d[k]=a.value;return a};
 show(h(card?'Edit card':'Add card'),row('Subject',subject),row('Chapter',pickCh,name),row('Type',select(TYPES,d.type,v=>d.type=v),'Importance',select([1,2,3],d.importance,v=>d.importance=+v)),row('Past exam years',input('text',d.exams,v=>d.exams=v)),'Front',area('front'),'Back (for proofs: script page)',area('back'),
-row(btn('Save card',()=>{if(!d.front.trim())return;delete d.custom;d.chapter=d.chapter.trim()||'General';card?Object.assign(card,d):S.cards.push(d);sub=d.subject;flt={ch:null,type:null,state:null};save();browse()},'p'),btn('Cancel',()=>sub?browse():home())))}
+row(btn('Save card',()=>{if(!d.front.trim())return;delete d.custom;d.chapter=d.chapter.trim()||'General';card?Object.assign(card,d):S.cards.push(d);sub=d.subject;flt={ch:d.chapter,type:flt.type==d.type?d.type:null};save();browse()},'p'),btn('Cancel',()=>sub?browse():home())))}
 
 function settings(){ses=null;const L={faded:'Faded below (%)',hk:'Starting h, knew (days)',hp:'Starting h, partly',hm:'Starting h, missed',dw:'Definition, known well (min)',dp:'Definition, not well',tw:'Theorem, known well',tp:'Theorem, not well',pw:'Proof, known well',pp:'Proof, not well',hard:'Hard at (points)',rep:'Time kept for repeats (%)',warm:'Warm-up (min)'};
 const names={slow:1.5,normal:1,fast:.7};
